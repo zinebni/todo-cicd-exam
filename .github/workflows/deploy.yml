@@ -22,7 +22,7 @@ jobs:
     name: Déploiement & Vérification sur EC2
     runs-on: ubuntu-latest
     steps:
-      - name: Récupération du dépôt (docker-compose.yml et scripts/verify.sh)
+      - name: Récupération du dépôt (docker-compose.yml, scripts/deploy.sh et scripts/verify.sh)
         uses: actions/checkout@v4
 
       - name: Validation du format du tag et calcul des identifiants GHCR
@@ -60,7 +60,7 @@ jobs:
           ssh-keyscan -H "${EC2_HOST}" >> ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Déploiement du conteneur sur EC2 via Docker Compose
+      - name: Déploiement du conteneur sur EC2 via scripts/deploy.sh
         id: deploy_ec2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
@@ -74,16 +74,16 @@ jobs:
           # Crée le dossier de déploiement sur la VM s'il n'existe pas encore
           ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" "mkdir -p ~/todo-app"
 
-          # Copie du fichier docker-compose.yml à jour
-          scp -i ~/.ssh/id_rsa docker-compose.yml "${EC2_USER}@${EC2_HOST}:~/todo-app/docker-compose.yml"
+          # Copie de docker-compose.yml et du script deploy.sh à jour sur la VM
+          scp -i ~/.ssh/id_rsa docker-compose.yml scripts/deploy.sh "${EC2_USER}@${EC2_HOST}:~/todo-app/"
 
           # Authentification GHCR via stdin (le PAT ne passe jamais en argument de commande)
           printf '%s' "${GHCR_TOKEN}" | ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" \
             "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
 
-          # Pull de l'image ciblée puis redémarrage du conteneur
+          # Exécution du script deploy.sh sur EC2 (pull atomique, .env, .previous_tag, docker compose up)
           ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" \
-            "cd ~/todo-app && GHCR_OWNER='${GHCR_OWNER}' IMAGE_NAME='${IMAGE_NAME}' TAG='${TAG}' docker compose pull && GHCR_OWNER='${GHCR_OWNER}' IMAGE_NAME='${IMAGE_NAME}' TAG='${TAG}' docker compose up -d --remove-orphans"
+            "chmod +x ~/todo-app/deploy.sh && GHCR_OWNER='${GHCR_OWNER}' IMAGE_NAME='${IMAGE_NAME}' ~/todo-app/deploy.sh '${TAG}'"
 
           # Récupération propre du nom complet de l'image réellement en service
           RUNNING_IMAGE=$(ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" \

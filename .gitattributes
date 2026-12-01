@@ -1,2 +1,2 @@
-* text=auto eol=lf
-*.sh text eol=lf
+* text=auto eol=lf 
+*.sh text eol=lf # Windows écrit les fins de ligne différemment de Linux. Sans cette ligne, ton deploy.sh peut échouer sur la VM avec l'erreur bad interpreter ou \r: command not found.

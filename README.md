@@ -38,6 +38,7 @@ En production, **un seul conteneur Docker** embarque le backend Express (port `3
 │   ├── ci.yml                   # Lint, tests, build-check, puis publication GHCR (main)
 │   └── deploy.yml               # Déploiement manuel (workflow_dispatch) sur EC2
 ├── scripts/
+│   ├── deploy.sh                # Script exécuté sur EC2 (pull, .env, .previous_tag, up -d)
 │   └── verify.sh                # Vérifie /api/health (10×5s) puis /api/version == tag
 ├── Dockerfile                   # Multi-stage node:20-alpine, non-root, HEALTHCHECK
 ├── .dockerignore
@@ -87,8 +88,8 @@ En production, **un seul conteneur Docker** embarque le backend Express (port `3
    │                                                          │
    │  1. Validation regex du tag (^sha-[0-9a-f]{7}$)          │
    │  2. SSH sécurisé (clé chmod 600 + ssh-keyscan)           │
-   │  3. docker login GHCR + scp docker-compose.yml           │
-   │  4. docker compose pull && docker compose up -d          │
+   │  3. docker login GHCR + scp docker-compose.yml & deploy.sh│
+   │  4. ~/todo-app/deploy.sh <tag> (.env, .previous_tag, up) │
    │  5. scripts/verify.sh -> /api/health + /api/version      │
    │  6. Rapport dans GITHUB_STEP_SUMMARY                     │
    └──────────────────────────────────┬───────────────────────┘
@@ -268,6 +269,14 @@ docker compose version
    - Vérifier directement les endpoints JSON :
      - `http://<REMPLACER_PAR_IP_PUBLIQUE_EC2>/api/health`
      - `http://<REMPLACER_PAR_IP_PUBLIQUE_EC2>/api/version`
+
+### Rollback rapide sur EC2
+`scripts/deploy.sh` sauvegarde automatiquement le tag précédemment en service dans `~/todo-app/.previous_tag`. En cas de besoin, deux options :
+- **Via GitHub Actions** (recommandé) : relancer **Déploiement Manuel EC2** avec l'ancien tag `sha-...`.
+- **Directement en SSH sur EC2** :
+  ```bash
+  ~/todo-app/deploy.sh --rollback
+  ```
 
 ---
 
