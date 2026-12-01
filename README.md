@@ -173,7 +173,7 @@ docker build \
   --build-arg GIT_SHA=$(git rev-parse HEAD) \
   --build-arg APP_VERSION=sha-$(git rev-parse --short=7 HEAD) \
   --build-arg BUILD_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ") \
-  --build-arg VITE_GITHUB_REPO_URL=https://github.com/<REMPLACER_PAR_OWNER>/<REMPLACER_PAR_REPO> \
+  --build-arg VITE_GITHUB_REPO_URL=https://github.com//zinebni/todo-cicd-exam\
   -t todo-devops:local .
 
 # 2. Démarrer le conteneur sur http://localhost:3000
