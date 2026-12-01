@@ -100,13 +100,36 @@ jobs:
           chmod +x scripts/verify.sh
           ./scripts/verify.sh "http://${EC2_HOST}" "${TAG}"
 
+      - name: Rollback automatique si la vérification échoue
+        id: auto_rollback
+        if: failure() && steps.deploy_ec2.outcome == 'success' && steps.verify.outcome == 'failure'
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          GHCR_OWNER: ${{ steps.meta.outputs.ghcr_owner }}
+          IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
+        run: |
+          if ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" "[ -s ~/todo-app/.previous_tag ]"; then
+            echo "::warning::Vérification échouée — rollback automatique vers la version précédente..."
+            ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" \
+              "GHCR_OWNER='${GHCR_OWNER}' IMAGE_NAME='${IMAGE_NAME}' ~/todo-app/deploy.sh --rollback"
+            RESTORED_IMAGE=$(ssh -i ~/.ssh/id_rsa "${EC2_USER}@${EC2_HOST}" \
+              "docker inspect --format '{{.Config.Image}}' todo-devops-app")
+            echo "rollback_status=Effectué automatiquement" >> "$GITHUB_OUTPUT"
+            echo "restored_image=${RESTORED_IMAGE}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Aucun tag précédent dans ~/todo-app/.previous_tag pour le rollback."
+            echo "rollback_status=Impossible (aucun tag précédent)" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Résumé du déploiement (GITHUB_STEP_SUMMARY)
         if: always()
         env:
           TAG: ${{ steps.meta.outputs.tag }}
           HEALTH_STATUS: ${{ steps.verify.outputs.health_status }}
           VERSION_JSON: ${{ steps.verify.outputs.version_json }}
-          RUNNING_IMAGE: ${{ steps.deploy_ec2.outputs.running_image }}
+          RUNNING_IMAGE: ${{ steps.auto_rollback.outputs.restored_image || steps.deploy_ec2.outputs.running_image }}
+          ROLLBACK_STATUS: ${{ steps.auto_rollback.outputs.rollback_status }}
         run: |
           {
             echo "## Rapport de déploiement EC2"
@@ -116,6 +139,9 @@ jobs:
             echo "| **Tag demandé** | \`${TAG}\` |"
             echo "| **Statut HTTP /api/health** | \`${HEALTH_STATUS:-N/A}\` |"
             echo "| **Image en service sur EC2** | \`${RUNNING_IMAGE:-N/A}\` |"
+            if [ -n "${ROLLBACK_STATUS}" ]; then
+              echo "| **Rollback automatique** | ${ROLLBACK_STATUS} |"
+            fi
             echo ""
             echo "### Réponse JSON de \`/api/version\`"
             echo '```json'
